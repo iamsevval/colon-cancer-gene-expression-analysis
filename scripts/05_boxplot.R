@@ -1,6 +1,6 @@
 
 # ==========================================
-# 01 - BOX PLOT
+# 05 - BOX PLOT
 # Colon Cancer Microarray Analysis
 # ==========================================
 
@@ -42,7 +42,7 @@ group_colors <- ifelse(
 
 # 7. PNG olarak kaydet
 png(
-  "results/plots/01_Boxplot.png",
+  "results/plots/boxplot.png",
   width = 2400,
   height = 1400,
   res = 180
