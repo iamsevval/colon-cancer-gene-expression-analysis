@@ -17,6 +17,7 @@ The main objective is to identify potential candidate genes associated with colo
 - Visualize gene expression differences using Boxplots, PCA, Volcano plots, and Heatmaps.
 - Identify the top 10 most significant differentially expressed genes.
 - Investigate potential protein-protein associations using STRING.
+- Perform functional enrichment analysis.
 
 ## Dataset
 
@@ -50,24 +51,34 @@ colon-cancer-gene-expression-analysis/
 ├── data/
 │   ├── raw/
 │   └── processed/
-│       ├── expression_matrix_selected_full.csv
-│       ├── GPL13667_annotation_full.csv
-│       ├── GPL13667_annotation_unique.csv
-│       ├── GPL13667_missing_probes.csv
-│       ├── GPL13667_official_annotation.csv
-│       ├── sample_information.csv
-│       └── sample_information_selected_full.csv
 │
 ├── scripts/
+│   ├── 01_gen_anotasyonu.R
+│   ├── 02_anotasyon_kontrol.R
+│   ├── 03_GEO_platform_kontrol.R
+│   ├── 04_eksik_problar.R
 │   ├── 05_boxplot.R
 │   ├── 06_PCA.R
 │   ├── 07_Volcano_Heatmap.R
 │   ├── 08_Heatmap.R
-│   └── 09_Top10_Genes.R
+│   ├── 09_Top10_Genes.R
+│   └── geo_limma/
+│       ├── 00_proje_kontrol.R
+│       ├── 01_veri_indirme.R
+│       └── 02_limma_analizi.R
 │
 ├── results/
 │   ├── plots/
-│   └── tables/
+│   ├── tables/
+│   └── string/
+│       ├── STRING_enrichment.tsv
+│       ├── STRING_Molecular_Function.tsv
+│       ├── STRING_Cellular_Component.tsv
+│       ├── STRING_network.png
+│       └── STRING_interactions.tsv
+│
+├── report/
+│   └── biyolojik_yorum.docx
 │
 └── README.md
 ```
@@ -132,13 +143,56 @@ The top 10 genes were selected based on adjusted p-values and fold changes, reta
 | ABCG2 | -6.44 | Downregulated |
 | SLC25A34 | -2.79 | Downregulated |
 
-**Note:** Direction labels assume that the limma contrast is `Tumor - Healthy`. This assumption should be confirmed against the original model design.
+**Note:** Direction labels assume that the limma contrast is `Tumor - Healthy`. This assumption should be confirmed against the original model design before biological interpretation.
+
+### 8. STRING Protein-Protein Interaction Analysis
+
+STRING analysis was performed using the 10 selected genes to investigate functional associations among their encoded proteins.
+
+The analysis was conducted using *Homo sapiens* as the organism and a medium confidence score threshold of 0.400.
+
+#### Network Statistics
+
+| Metric | Result |
+|---|---:|
+| Number of nodes | 10 |
+| Number of edges | 4 |
+| Average node degree | 0.8 |
+| Average local clustering coefficient | 0.3 |
+| PPI enrichment p-value | 1.35 × 10⁻⁵ |
+
+The network showed significantly more functional associations than expected by chance.
+
+#### Identified Protein Associations
+
+| Protein Pair | Combined Score |
+|---|---:|
+| ABCG2 – SLC17A4 | 0.583 |
+| AQP8 – CA7 | 0.407 |
+| AQP8 – OTOP2 | 0.408 |
+| CA7 – OTOP2 | 0.668 |
+
+#### Functional Enrichment Analysis
+
+| Category | Enriched Term | FDR |
+|---|---|---:|
+| Molecular Function | Urate transmembrane transporter activity | 0.0149 |
+| Cellular Component | Cell projection membrane | 0.0129 |
+| Cellular Component | Brush border membrane | 0.0056 |
+
+No significant Biological Process (GO BP) enrichment terms were observed.
+
+These findings suggest functional associations related to membrane localization and transport activity among some of the selected proteins.
+
+**Note:** STRING associations represent functional links and do not necessarily indicate experimentally confirmed physical interactions.
 
 ## Key Findings
 
 - A total of 5,323 probes met the differential expression criteria.
 - The top 10 gene list contains nine genes with negative log fold changes and one gene with a positive log fold change.
 - PCA, Volcano Plot, and Heatmap visualizations provide complementary views of expression differences between healthy and tumor samples.
+- STRING analysis identified four unique protein associations among the 10 selected proteins.
+- Functional enrichment analysis highlighted urate transmembrane transporter activity, cell projection membrane, and brush border membrane.
 
 ## How to Run the Project
 
@@ -179,11 +233,10 @@ source("scripts/09_Top10_Genes.R")
 
 ## Future Work
 
-- Protein-protein interaction analysis using STRING.
 - Biological interpretation of candidate genes.
-- Functional enrichment analysis (GO and KEGG).
-- Investigation of potential pathways associated with colon cancer.
 - Validation of candidate genes using independent datasets.
+- Investigation of potential pathways associated with colon cancer.
+- Further exploration of the biological roles of the identified genes.
 
 ## Disclaimer
 
