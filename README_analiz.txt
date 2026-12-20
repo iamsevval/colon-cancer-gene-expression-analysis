@@ -7,7 +7,7 @@ Comparison: Tumor - Healthy
 Sample groups:
 Healthy: 50
 Tumor: 98
-Normal distant tissue: excluded from this comparison
+Adjacent normal tissue: excluded from the main comparison
 
 Analysis:
 RMA normalized log2 expression values were used.
@@ -28,4 +28,4 @@ Top 10 unique genes are selected using the best-ranked probe
 for each gene symbol. They are not gene-level aggregated results.
 Unmatched probes were retained in the analysis.
 
-Main analysis script: scripts/02_limma_analizi.R
+Main analysis script: scripts/geo_limma/02_limma_analizi.R
