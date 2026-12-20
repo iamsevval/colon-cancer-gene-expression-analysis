@@ -193,6 +193,7 @@ colon-cancer-gene-expression-analysis/
 ├── report/
 │   ├── biyolojik_yorum.docx
 │   └── final_presentation.pptx
+│   └── final_report.pdf
 │
 ├── README_analiz.txt                # additional analysis notes 
 ├── ColonCancer_Microarray.Rproj
