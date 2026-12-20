@@ -194,7 +194,7 @@ colon-cancer-gene-expression-analysis/
 │   ├── biyolojik_yorum.docx
 │   └── final_presentation.pptx
 │
-├── README_analiz.txt                # additional analysis notes (Turkish)
+├── README_analiz.txt                # additional analysis notes 
 ├── ColonCancer_Microarray.Rproj
 ├── LICENSE
 └── README.md
