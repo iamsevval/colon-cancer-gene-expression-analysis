@@ -1,56 +1,171 @@
-
 # Colon Cancer Gene Expression Analysis
 
-## Project Overview
+A bioinformatics project that compares gene-expression profiles of healthy colon mucosa and primary colon tumor samples using the NCBI GEO dataset **GSE44076** and the **Affymetrix Human Genome U219 (GPL13667)** microarray platform. Differential expression is evaluated in R with the **limma** package. The project also includes quality-control plots, dimensionality-reduction visualizations, candidate-gene annotation, and functional-association/enrichment results from STRING (v12.5).
 
-This project focuses on identifying differentially expressed genes between healthy and tumor tissue samples using gene expression data from colon cancer patients.
+> **Scope:** This repository is intended for educational and research purposes. The reported genes are computational candidate findings; they are not clinically validated biomarkers or diagnostic indicators.
 
-The analysis is performed using R and Bioconductor packages to explore gene expression patterns, identify significant genes, and visualize differences between healthy and tumor samples.
+## Project Objectives
 
-The main objective is to identify potential candidate genes associated with colon cancer and provide a foundation for further biological interpretation.
+- Examine the GSE44076 expression dataset and its sample groups.
+- Compare healthy colon mucosa with primary colon tumor samples.
+- Identify differentially expressed probes using the limma framework.
+- Visualize expression distributions and sample-level patterns using Boxplot, Expression Density, Mean-Variance Trend, PCA, and UMAP.
+- Summarize differential-expression results with adjusted p-value, Q-Q, MA, Volcano, and probe-filtering plots.
+- Annotate probes and identify the top 10 unique candidate genes.
+- Explore functional associations among the candidate proteins and summarize STRING/GO/COMPARTMENTS enrichment results.
 
-## Objectives
+## Dataset and Sample Design
 
-- Explore and preprocess gene expression data.
-- Compare gene expression profiles between healthy and tumor samples.
-- Identify differentially expressed genes using the `limma` package.
-- Visualize gene expression differences using Boxplots, PCA, Volcano plots, and Heatmaps.
-- Identify the top 10 most significant differentially expressed genes.
-- Investigate potential protein-protein associations using STRING.
-- Perform functional enrichment analysis.
-
-## Dataset
-
-The project uses gene expression data obtained from the NCBI Gene Expression Omnibus (GEO).
+The project uses the **GSE44076** series from the NCBI Gene Expression Omnibus (GEO).
 
 | Feature | Description |
 |---|---|
 | Organism | *Homo sapiens* |
-| Platform | GPL13667 |
-| Total samples | 148 |
+| GEO series | GSE44076 |
+| Platform | GPL13667 – Affymetrix Human Genome U219 Array |
+| Total GEO series samples | 246 |
 | Healthy samples | 50 |
+| Adjacent Normal samples | 98 |
 | Tumor samples | 98 |
+| Main analysis cohort | 148 (50 Healthy + 98 Tumor) |
 | Expression features | 49,386 probes |
 
-## Tools and Technologies
+The 98 adjacent Normal samples are retained in the full GEO series metadata but excluded from the primary two-group comparison. The main limma contrast is **Tumor − Healthy**. Therefore, a positive log2 fold change indicates higher expression in Tumor samples, while a negative value indicates lower expression in Tumor samples relative to Healthy samples.
 
-- R
-- RStudio / Visual Studio Code
-- Bioconductor
-- limma
-- pheatmap
-- dplyr
-- ggplot2
-- STRING Database
+The GEO Series Matrix provides processed log2 RMA expression signals. The project uses these processed expression values as its starting matrix; the main limma workflow does **not** re-run RMA normalization on raw CEL files.
 
-## Project Structure
+> **Note on matrix dimensions:** `scripts/geo_limma/02_limma_analizi.R` checks that the selected expression table has 49,386 rows and **149 columns** (`stopifnot(ncol(expr_selected) == 149)`). The 149 columns are the `ID_REF` probe-identifier column plus the 148 analysis samples, so this is consistent with the 148-sample cohort described above.
+
+## Analysis Design
+
+### Differential Expression Analysis
+
+Differential expression is performed with R and the Bioconductor package `limma`.
+
+- Design: Healthy and Tumor group indicators.
+- Contrast: `Tumor - Healthy`.
+- Model fitting: `lmFit()`, followed by `contrasts.fit()` and `eBayes()`.
+- Multiple-testing correction: Benjamini–Hochberg adjustment.
+- Significance criteria: `adj.P.Val < 0.05` and `abs(logFC) >= 1` simultaneously.
+
+All **49,386 probes** are included in the limma differential-expression analysis; no additional low-variance pre-filter is applied at this stage.
+
+### Main Differential-Expression Results
+
+| Metric | Result |
+|---|---:|
+| Total probes analyzed | 49,386 |
+| Probes with FDR < 0.05 | 34,780 |
+| Significant probes (FDR < 0.05 and abs(log2FC) >= 1) | 5,323 |
+| Upregulated probes | 2,826 |
+| Downregulated probes | 2,497 |
+| Unique gene symbols among significant probes | 2,982 |
+
+### Quality Control and Visualization
+
+| Visualization | Output | Purpose |
+|---|---|---|
+| Boxplot | `results/plots/boxplot.png` | Compares expression distributions and medians across the 148 Healthy/Tumor samples. |
+| Expression Density | `results/plots/expression_density.png` | Compares log2 expression-intensity distributions between groups. |
+| Mean-Variance Trend | `results/plots/mean_variance_trend.png` | Shows the relationship between average expression and residual standard deviation from the limma fit. |
+| PCA | `results/plots/PCA.png` | Projects samples onto the first two principal components using probes with non-zero variance (generated by `scripts/06_PCA.R`). PC1 explains 35.08% and PC2 explains 7.80% of the variance. |
+| UMAP | `results/plots/umap_plot.png` | Provides a nonlinear two-dimensional projection (`n_neighbors = 15`) using probes with non-zero variance (generated by `scripts/10_GEO2R_extra_plots.R`). |
+| Adjusted P-value histogram | `results/plots/padj_histogram.png` | Summarizes the distribution of Benjamini–Hochberg adjusted p-values across all probes. |
+| Q-Q plot | `results/plots/qq_plot.png` | Compares observed moderated t-statistics with theoretical normal quantiles. |
+| MA plot | `results/plots/ma_plot.png` | Displays average log2 expression (`AveExpr`) against log2 fold change. |
+| Probe-filtering summary | `results/plots/venn_diagram.png` | Summary of the single set of probes that pass both significance thresholds (see note below). |
+| Volcano plot | `results/plots/volcano.png` | Displays log2 fold change against −log10 adjusted p-value and labels selected genes. |
+| Heatmap | `results/plots/heatmap.png` | Displays expression patterns for the top 50 unique significant genes across the 148 samples. |
+
+**About the probe-filtering summary (`venn_diagram.png`).** In `10_GEO2R_extra_plots.R`, a single-column logical matrix (one combined significance condition: `adj.P.Val < 0.05` and `abs(logFC) >= 1`) is passed to `vennDiagram()`. The figure therefore summarizes **one set** of significant probes (5,323) versus the remaining probes (44,063). It is *not* a classical Venn analysis showing the intersection of two or more different gene sets. The file name is kept for historical reasons.
+
+**About PCA outputs.** The PCA used for the report figure and for `results/tables/PCA_coordinates.csv` is produced by `scripts/06_PCA.R`, which removes zero-variance probes before the analysis. The main limma script (`scripts/geo_limma/02_limma_analizi.R`) does not apply the same zero-variance filtering to its own PCA step; that step is not the source of the PCA figure and coordinate table reported here. To reproduce the reported PCA (PC1 = 35.08%, PC2 = 7.80%), run `scripts/06_PCA.R`.
+
+PCA and UMAP are complementary visualizations of the same expression dataset, not independent experimental validation. Likewise, the heatmap uses genes selected from the same differential-expression analysis and should be interpreted as a visualization of those results rather than an independent validation step.
+
+## Top 10 Unique Candidate Genes
+
+The top 10 unique genes are selected from significant probe-level results. When multiple probes map to the same gene symbol, the representative probe with the lowest adjusted p-value is retained.
+
+| Rank | Probe ID | Gene Symbol | log2FC | Adjusted P-value (FDR) | Direction |
+|---:|---|---|---:|---:|---|
+| 1 | `11759464_at` | `OTOP2` | -4.84 | 5.01e-82 | Downregulated |
+| 2 | `11740032_s_at` | `DUSP14` | +2.93 | 6.49e-77 | Upregulated |
+| 3 | `11750844_a_at` | `SLC17A4` | -2.99 | 1.63e-75 | Downregulated |
+| 4 | `11733581_a_at` | `CA7` | -4.27 | 7.96e-75 | Downregulated |
+| 5 | `11731120_at` | `PDE6A` | -3.38 | 6.97e-74 | Downregulated |
+| 6 | `11734472_a_at` | `TEX11` | -3.39 | 1.27e-73 | Downregulated |
+| 7 | `11726764_at` | `AQP8` | -7.60 | 3.36e-73 | Downregulated |
+| 8 | `11715637_a_at` | `UGP2` | -1.90 | 5.20e-72 | Downregulated |
+| 9 | `11724538_a_at` | `ABCG2` | -6.44 | 1.10e-71 | Downregulated |
+| 10 | `11754709_x_at` | `SLC25A34` | -2.79 | 1.86e-71 | Downregulated |
+
+Nine of the 10 selected genes have negative log2FC values and one (`DUSP14`) has a positive log2FC value. The absolute fold-change magnitude is `2^abs(log2FC)`; the direction is determined by the sign of log2FC.
+
+## STRING Network Analysis
+
+STRING (v12.5) was used to explore functional associations among the 10 selected candidate proteins. The organism was *Homo sapiens* (taxon ID: 9606), and the minimum interaction confidence score was 0.400.
+
+### Network Statistics
+
+| Metric | Result |
+|---|---:|
+| Nodes | 10 |
+| Edges | 4 |
+| Average node degree | 0.8 |
+| Average local clustering coefficient | 0.3 |
+| PPI enrichment p-value | 1.35 × 10⁻⁵ |
+
+### Identified Functional Associations
+
+| Protein pair | Combined score |
+|---|---:|
+| `CA7` – `OTOP2` | 0.668 |
+| `ABCG2` – `SLC17A4` | 0.583 |
+| `AQP8` – `OTOP2` | 0.408 |
+| `AQP8` – `CA7` | 0.407 |
+
+**Why the table has 4 associations but the TSV has 8 rows.** The exported file `results/string/STRING_interactions.tsv` contains eight rows because each association is listed in both directions (for example, `CA7 → OTOP2` and `OTOP2 → CA7`). Collapsing these directed duplicates gives **four unique, undirected associations**, which matches the four edges reported in the network statistics above.
+
+The network contains an `AQP8`–`CA7`–`OTOP2` association cluster and an `ABCG2`–`SLC17A4` pair. The remaining five proteins are isolated at the selected confidence threshold. STRING links represent known or predicted functional associations and do not necessarily indicate experimentally confirmed physical interactions. In the exported interaction table, the evidence is weighted mainly toward text-mining scores; experimental evidence scores are low.
+
+## Gene Ontology and COMPARTMENTS Enrichment
+
+GO and subcellular-localization enrichment were queried in STRING v12.5 using the 10 selected candidate genes, a whole-genome background, an FDR threshold of 0.05, and a minimum count of 2.
+
+| Category | Term ID | Enriched term | Observed / Background | Strength | Signal | FDR | Matching proteins |
+|---|---|---|---:|---:|---:|---:|---|
+| GO Molecular Function | `GO:0015143` | Urate transmembrane transporter activity | 2 / 9 | 2.64 | 1.04 | 0.0149 | `SLC17A4`, `ABCG2` |
+| GO Cellular Component | `GO:0031526` | Brush border membrane | 3 / 60 | 1.99 | 1.20 | 0.0056 | `AQP8`, `SLC17A4`, `ABCG2` |
+| GO Cellular Component | `GO:0031253` | Cell projection membrane | 4 / 363 | 1.34 | 0.84 | 0.0129 | `AQP8`, `PDE6A`, `SLC17A4`, `ABCG2` |
+| COMPARTMENTS | `GOCC:0031526` | Brush border membrane | 3 / 37 | 2.20 | 1.56 | 0.0013 | `AQP8`, `SLC17A4`, `ABCG2` |
+| COMPARTMENTS | `GOCC:0031253` | Cell projection membrane | 4 / 199 | 1.60 | 1.28 | 0.0017 | `AQP8`, `PDE6A`, `SLC17A4`, `ABCG2` |
+
+The GO Molecular Function result identifies urate transmembrane transporter activity and is supported by `SLC17A4` and `ABCG2`. The GO Cellular Component results concern membrane localization: brush border membrane is matched by `AQP8`, `SLC17A4`, and `ABCG2`, while cell projection membrane additionally includes `PDE6A`. COMPARTMENTS reports similar membrane-localization terms.
+
+No significant enrichment (`FDR <= 0.05`) was observed for GO Biological Process (BP), KEGG, Reactome, or WikiPathways in the 10-gene input list. This does not establish that the genes are uninvolved in biological processes; the small input list limits the scope and power of pathway enrichment.
+
+The enriched terms overlap in their matching genes and should not be treated as independent lines of evidence. The analysis also uses a whole-genome background, whereas the expression experiment is based on the GPL13667 microarray platform and its annotated probe universe. The enrichment results are therefore exploratory and should ideally be re-evaluated with an appropriate platform-specific background. The membrane-localization findings support a possible relationship with epithelial membrane organization; the specific urate-transport term is the only transport activity directly enriched in the reported GO results. Water- or ion-transport interpretations should be based on individual gene annotations, not attributed to this GO enrichment table.
+
+The repository contains the exported STRING result tables and network figure. The STRING query itself is not currently regenerated by an R script in this repository.
+
+## Repository Structure
 
 ```text
 colon-cancer-gene-expression-analysis/
 │
 ├── data/
 │   ├── raw/
+│   │   ├── GSE44076_series_matrix_full.txt.gz
+│   │   ├── GSE44076_expression_full.csv
+│   │   └── GPL13667_annotation_unique.csv
 │   └── processed/
+│       ├── GPL13667_annotation_full.csv
+│       ├── GPL13667_annotation_unique.csv
+│       ├── GPL13667_missing_probes.csv
+│       ├── expression_matrix_selected_full.csv
+│       ├── sample_information.csv
+│       └── sample_information_selected_full.csv
 │
 ├── scripts/
 │   ├── 01_gen_anotasyonu.R
@@ -69,191 +184,173 @@ colon-cancer-gene-expression-analysis/
 │       └── 02_limma_analizi.R
 │
 ├── results/
-│   ├── plots/
-│   ├── tables/
-│   └── string/
-│       ├── STRING_enrichment.tsv
-│       ├── STRING_Molecular_Function.tsv
-│       ├── STRING_Cellular_Component.tsv
-│       ├── STRING_network.png
-│       └── STRING_interactions.tsv
+│   ├── plots/                       # QC, dimensionality-reduction and DE figures
+│   ├── tables/                      # limma results, top-10 tables, PCA coordinates, summaries
+│   ├── string/                      # exported STRING network, interaction and enrichment files
+│   ├── R_session_info.txt           # R / package versions used for the analysis
+│   └── colon_cancer_analysis_objects.rds
 │
 ├── report/
-│   └── biyolojik_yorum.docx
+│   ├── biyolojik_yorum.docx
+│   └── final_presentation.pptx
 │
+├── README_analiz.txt                # additional analysis notes (Turkish)
+├── ColonCancer_Microarray.Rproj
+├── LICENSE
 └── README.md
 ```
 
-## Analysis Workflow
-
-### 1. Data Preparation
-
-Expression data, sample information, and platform annotation files were prepared for downstream analysis.
-
-### 2. Exploratory Data Analysis & Quality Control
-
-- **Boxplot** (`results/plots/boxplot.png`): Generated to examine gene expression distributions and medians across all 148 samples.
-- **Expression Density Plot** (`results/plots/expression_density.png`): Visualizes the log2 intensity distribution of each sample to confirm normalization quality and detect potential outliers.
-- **Mean-Variance Trend** (`results/plots/mean_variance_trend.png`): Evaluates the relationship between average log2 expression and residual variance (`sqrt(sigma)`) in `limma`.
-
-### 3. Dimensionality Reduction (PCA & UMAP)
-
-- **PCA** (`results/plots/PCA.png`): Performed on all probes with non-zero variance to explore sample-level variation and visualize separation between healthy and tumor groups.
-  - PC1 explained **35.08%** of the variance.
-  - PC2 explained **7.80%** of the variance.
-- **UMAP** (`results/plots/umap_plot.png`): Non-linear dimensionality reduction (`n_neighbors = 15`) confirming clear separation between Healthy and Tumor sample clusters.
-
-### 4. Differential Gene Expression Analysis
-
-Differential expression analysis was performed using the `limma` package.
-
-The significance criteria were:
-
-- Adjusted p-value (FDR) < 0.05
-- Absolute log fold change (|logFC|) ≥ 1
-
-Results:
-
-| Metric | Number |
-|---|---:|
-| Total probes analyzed | 49,386 |
-| Significant probes | 5,323 |
-| Upregulated probes | 2,826 |
-| Downregulated probes | 2,497 |
-
-### 5. Differential Expression & Diagnostic Visualizations
-
-- **Volcano Plot** (`results/plots/volcano.png`): Visualizes statistical significance (`-log10 adj.P.Val`) against `logFC` for all probes.
-- **MA Plot** (`results/plots/ma_plot.png`): Displays average log2 expression (`AveExpr`) versus `logFC`, highlighting upregulated and downregulated probes.
-- **Venn Diagram** (`results/plots/venn_diagram.png`): Summarizes the number of significant probes (`5,323`) meeting `adj.P.Val < 0.05` and `|logFC| >= 1`.
-- **Adjusted P-value Histogram** (`results/plots/padj_histogram.png`): Shows the distribution of Benjamini–Hochberg adjusted p-values across all 49,386 probes.
-- **Q-Q Plot** (`results/plots/qq_plot.png`): Compares observed moderated t-statistics against theoretical quantiles to assess global differential expression deviation.
-
-### 6. Heatmap
-
-A heatmap was generated using the top 50 significant genes to visualize expression patterns across 148 samples.
-
-### 7. Top 10 Differentially Expressed Genes
-
-The top 10 genes were selected based on adjusted p-values and fold changes, retaining one representative probe per gene symbol.
-
-| Probe ID | Gene Symbol | Gene Name | logFC | adj.P.Val (FDR) | Direction |
-|---|---|---|---:|---:|---|
-| `11759464_at` | `OTOP2` | otopetrin 2 | -4.84 | 5.01e-82 | Downregulated |
-| `11740032_s_at` | `DUSP14` | dual specificity phosphatase 14 | 2.93 | 6.49e-77 | Upregulated |
-| `11750844_a_at` | `SLC17A4` | solute carrier family 17 member 4 | -2.99 | 1.63e-75 | Downregulated |
-| `11733581_a_at` | `CA7` | carbonic anhydrase 7 | -4.27 | 7.96e-75 | Downregulated |
-| `11731120_at` | `PDE6A` | phosphodiesterase 6A | -3.38 | 6.97e-74 | Downregulated |
-| `11734472_a_at` | `TEX11` | testis expressed 11 | -3.39 | 1.27e-73 | Downregulated |
-| `11726764_at` | `AQP8` | aquaporin 8 | -7.60 | 3.36e-73 | Downregulated |
-| `11715637_a_at` | `UGP2` | UDP-glucose pyrophosphorylase 2 | -1.90 | 5.20e-72 | Downregulated |
-| `11724538_a_at` | `ABCG2` | ATP binding cassette subfamily G member 2 (JR blood group) | -6.44 | 1.10e-71 | Downregulated |
-| `11754709_x_at` | `SLC25A34` | solute carrier family 25 member 34 | -2.79 | 1.86e-71 | Downregulated |
-
-**Note:** Direction labels assume that the limma contrast is `Tumor - Healthy`. This assumption should be confirmed against the original model design before biological interpretation.
-
-### 8. STRING Protein-Protein Interaction Analysis
-
-STRING analysis was performed using the 10 selected genes to investigate functional associations among their encoded proteins.
-
-The analysis was conducted using *Homo sapiens* as the organism and a medium confidence score threshold of 0.400.
-
-#### Network Statistics
-
-| Metric | Result |
-|---|---:|
-| Number of nodes | 10 |
-| Number of edges | 4 |
-| Average node degree | 0.8 |
-| Average local clustering coefficient | 0.3 |
-| PPI enrichment p-value | 1.35 × 10⁻⁵ |
-
-The network showed significantly more functional associations than expected by chance.
-
-#### Identified Protein Associations
-
-| Protein Pair | Combined Score |
-|---|---:|
-| ABCG2 – SLC17A4 | 0.583 |
-| AQP8 – CA7 | 0.407 |
-| AQP8 – OTOP2 | 0.408 |
-| CA7 – OTOP2 | 0.668 |
-
-#### Functional Enrichment Analysis (Gene Ontology & COMPARTMENTS)
-
-Gene Ontology (GO) and subcellular localization enrichment analysis was performed in STRING (v12.5) against the whole-genome background (`FDR <= 0.05`, minimum count = 2) using the 10 selected candidate genes:
-
-| Category | Term ID | Enriched Term | Observed / Background | Strength | Signal | FDR | Matching Proteins |
-|---|---|---|---:|---:|---:|---:|---|
-| GO Molecular Function | `GO:0015143` | Urate transmembrane transporter activity | 2 / 9 | 2.64 | 1.04 | 0.0149 | `SLC17A4`, `ABCG2` |
-| GO Cellular Component | `GO:0031526` | Brush border membrane | 3 / 60 | 1.99 | 1.20 | 0.0056 | `AQP8`, `SLC17A4`, `ABCG2` |
-| GO Cellular Component | `GO:0031253` | Cell projection membrane | 4 / 363 | 1.34 | 0.84 | 0.0129 | `AQP8`, `PDE6A`, `SLC17A4`, `ABCG2` |
-| COMPARTMENTS | `GOCC:0031526` | Brush border membrane | 3 / 37 | 2.20 | 1.56 | 0.0013 | `AQP8`, `SLC17A4`, `ABCG2` |
-| COMPARTMENTS | `GOCC:0031253` | Cell projection membrane | 4 / 199 | 1.60 | 1.28 | 0.0017 | `AQP8`, `PDE6A`, `SLC17A4`, `ABCG2` |
-
-- **Interpretation:** The enriched terms highlight **apical/brush border membrane localization** and **transmembrane transport activity** (`AQP8`, `ABCG2`, `SLC17A4`, `PDE6A`), which is consistent with the loss of normal colon epithelial absorptive and barrier functions in colorectal tumor tissue.
-- **No Significant Enrichment Observed:** No significant enrichment (`FDR <= 0.05`) was found for **GO Biological Process (BP)**, KEGG, Reactome, or WikiPathways. This reflects the small input list size (10 genes) and does not exclude biological process involvement.
-
-These findings suggest functional associations related to membrane localization and transport activity among some of the selected proteins.
-
-**Note:** STRING associations represent functional links and do not necessarily indicate experimentally confirmed physical interactions.
-
-## Key Findings
-
-- A total of 5,323 probes met the differential expression criteria.
-- The top 10 gene list contains nine genes with negative log fold changes and one gene with a positive log fold change.
-- PCA, Volcano Plot, and Heatmap visualizations provide complementary views of expression differences between healthy and tumor samples.
-- STRING analysis identified four unique protein associations among the 10 selected proteins.
-- Functional enrichment analysis highlighted urate transmembrane transporter activity, cell projection membrane, and brush border membrane.
-
 ## How to Run the Project
 
-### 1. Clone the Repository
+Run R commands from the repository root (the folder containing `ColonCancer_Microarray.Rproj`).
 
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd colon-cancer-gene-expression-analysis
-```
+> **Important:** Running only the visualization scripts (steps 6) is **not** enough to repeat the analysis from scratch. The limma script (`02_limma_analizi.R`) needs the expression matrix, the sample-information files, and the platform annotation file to be present first, and the plotting scripts in turn read the tables that the limma script writes to `results/tables/`. Follow the steps below in order.
 
-### 2. Install Required R Packages
+**Inputs required by `scripts/geo_limma/02_limma_analizi.R`:**
+
+| Input | Provided by |
+|---|---|
+| `data/raw/GSE44076_expression_full.csv` | Step 3 (`01_veri_indirme.R`); also included in the repository |
+| `data/processed/sample_information_selected_full.csv` (and `sample_information.csv`) | Included in the repository |
+| `data/raw/GPL13667_annotation_unique.csv` | Included in the repository; can be regenerated in Step 4 |
+
+The repository already ships these prepared input files, so a quick re-run can start at Step 5. For a full rebuild, start at Step 1.
+
+### 1. Install Required Packages
 
 ```r
-install.packages(c("ggplot2", "dplyr", "pheatmap"))
-```
+install.packages(c("ggplot2", "dplyr", "pheatmap", "ggrepel", "uwot"))
 
-Install Bioconductor packages if required:
-
-```r
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
   install.packages("BiocManager")
 }
 
-BiocManager::install("limma")
+BiocManager::install(c(
+  "limma",
+  "AnnotationDbi",
+  "hgu219.db",
+  "GEOquery"
+))
 ```
 
-### 3. Run the Analysis Scripts
-
-Run the scripts from the project root directory:
+### 2. Check the Project Environment
 
 ```r
+source("scripts/geo_limma/00_proje_kontrol.R")
+```
+
+### 3. Download and Prepare the GEO Expression Matrix
+
+```r
+source("scripts/geo_limma/01_veri_indirme.R")
+```
+
+This script downloads the GSE44076 Series Matrix file if it is not already present and writes `data/raw/GSE44076_expression_full.csv`.
+
+The sample metadata files (`data/processed/sample_information.csv` and `data/processed/sample_information_selected_full.csv`) are included in the repository and are used by the analysis scripts.
+
+### 4. Generate/Check Platform Annotation
+
+```r
+source("scripts/01_gen_anotasyonu.R")
+source("scripts/02_anotasyon_kontrol.R")
+```
+
+The annotation script writes the full and unique annotation files under `data/processed/`. The current `02_limma_analizi.R` script reads `data/raw/GPL13667_annotation_unique.csv`, which is also included in the repository. If you regenerate annotation and want the newly generated file to be used by limma, copy the processed file to the expected input path:
+
+```r
+file.copy(
+  "data/processed/GPL13667_annotation_unique.csv",
+  "data/raw/GPL13667_annotation_unique.csv",
+  overwrite = TRUE
+)
+```
+
+Optional platform validation (requires internet access):
+
+```r
+source("scripts/03_GEO_platform_kontrol.R")
+source("scripts/04_eksik_problar.R")
+```
+
+### 5. Run Differential Expression Analysis
+
+```r
+source("scripts/geo_limma/02_limma_analizi.R")
+```
+
+This script verifies the selected expression table (49,386 probes; 149 columns = `ID_REF` + 148 samples) and generates the limma result tables, significant-probe table, annotation summary, sample-count summary, and top 10 unique-gene table under `results/tables/`.
+
+### 6. Generate the Visualizations
+
+The Boxplot script expects the `expr` and `samples` objects to be loaded in the R session. Load the prepared matrices first, then source the script:
+
+```r
+expr <- read.csv(
+  "data/processed/expression_matrix_selected_full.csv",
+  check.names = FALSE
+)
+samples <- read.csv(
+  "data/processed/sample_information_selected_full.csv",
+  stringsAsFactors = FALSE
+)
 source("scripts/05_boxplot.R")
-source("scripts/06_PCA.R")
+```
+
+The remaining plotting scripts read their inputs from the project files:
+
+```r
+source("scripts/06_PCA.R")                 # PCA figure and PCA_coordinates.csv (zero-variance probes removed)
 source("scripts/07_Volcano_Heatmap.R")
 source("scripts/08_Heatmap.R")
 source("scripts/09_Top10_Genes.R")
+source("scripts/10_GEO2R_extra_plots.R")   # Density, MA, probe-filtering summary, Padj histogram, Q-Q, Mean-Variance, UMAP
 ```
 
-## Future Work
+`10_GEO2R_extra_plots.R` creates the Expression Density, MA, probe-filtering summary, adjusted p-value histogram, Q-Q, and Mean-Variance plots. It also creates UMAP when the `uwot` package is installed.
 
-- Biological interpretation of candidate genes.
-- Validation of candidate genes using independent datasets.
-- Investigation of potential pathways associated with colon cancer.
-- Further exploration of the biological roles of the identified genes.
+### 7. STRING Outputs
 
-## Disclaimer
+STRING v12.5 network and enrichment outputs are provided in `results/string/`. They are exported result files and are not regenerated by the R scripts listed above.
 
-This project is intended for educational and research purposes only. The identified genes are candidate findings based on differential expression analysis and should not be interpreted as clinically validated biomarkers or diagnostic indicators.
+## Main Output Files
+
+- `results/tables/limma_all_results.csv` – all probe-level limma results.
+- `results/tables/limma_significant_results.csv` – probes passing both significance thresholds.
+- `results/tables/top10_unique_genes.csv` – top 10 unique candidate genes.
+- `results/tables/heatmap_top50_genes.csv` – genes used in the heatmap.
+- `results/tables/PCA_coordinates.csv` – sample PCA coordinates (from `06_PCA.R`).
+- `results/plots/` – generated quality-control, dimensionality-reduction, and differential-expression plots.
+- `results/string/` – exported STRING network, interaction, and enrichment files.
+- `results/R_session_info.txt` – R and package version information (see below).
+- `report/final_presentation.pptx` – project presentation.
+- `README_analiz.txt` – additional analysis notes.
+
+## Environment and Reproducibility
+
+The R version and the versions of the loaded packages (including `limma`) used to produce the reported results are recorded in [`results/R_session_info.txt`](results/R_session_info.txt). Package versions are not pinned in this README; consult that file if you need to reproduce the original environment.
+
+## Limitations and Interpretation
+
+- The primary comparison uses 50 Healthy samples and 98 Tumor samples from one GEO cohort; 98 adjacent Normal samples are not included in the main two-group limma contrast.
+- The limma design matrix includes the Healthy/Tumor group only. Age, sex, and technical batch/plate covariates are not included in the current model.
+- Bulk microarray measurements can reflect differences in epithelial, stromal, and immune-cell composition as well as within-cell expression changes.
+- The analysis uses one microarray platform and one cohort; independent microarray/RNA-Seq cohorts and experimental validation are needed before clinical interpretation.
+- The STRING analysis uses a 10-gene candidate list and whole-genome background. Enrichment results are exploratory; platform-specific background testing would be useful.
+- PCA, UMAP, Heatmap, and STRING results are derived from or applied to the same study dataset/candidate selection and do not constitute independent experimental validation.
+
+## References
+
+- Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society: Series B (Methodological), 57*(1), 289–300. https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+- Ritchie, M. E., Phipson, B., Wu, D., Hu, Y., Law, C. W., Shi, W., & Smyth, G. K. (2015). limma powers differential expression analyses for RNA-sequencing and microarray studies. *Nucleic Acids Research, 43*(7), e47. https://doi.org/10.1093/nar/gkv007
+- Sanz-Pamplona, R., et al. (2014). Aberrant gene expression in mucosa adjacent to tumor reveals a molecular crosstalk in colon cancer. *Molecular Cancer, 13*, 46. https://doi.org/10.1186/1476-4598-13-46
+- Díez-Villanueva, A., et al. (2022). COLONOMICS – integrative omics data of one hundred paired normal-tumoral samples from colon cancer patients. *Scientific Data, 9*, 595. https://doi.org/10.1038/s41597-022-01697-5
+- Szklarczyk, D., et al. (2025). The STRING database in 2025: Protein networks with directionality of regulation. *Nucleic Acids Research, 53*(D1), D730–D737. https://doi.org/10.1093/nar/gkae1113
+
+## License
+
+See the `LICENSE` file in this repository.
 
 ## Author
 
-Developed as a bioinformatics gene expression analysis project.
+Developed as a bioinformatics gene-expression analysis project by Group 8, FET407 – Introduction to Bioinformatics, Istanbul Topkapi University.
